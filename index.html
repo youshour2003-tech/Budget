@@ -478,7 +478,34 @@ function saveCfg(){
 function saveLocalExp(){lsSet("dar-exp",JSON.stringify(expenses))}
 function saveDebts(){lsSet("dar-debts",JSON.stringify(debts))}
 function addExpense(e){expenses.push(e);saveLocalExp();render()}
-function delExpense(id){expenses=expenses.filter(function(e){return e.id!==id});saveLocalExp();render()}
+function trimMoves(){
+  var total=0;
+  for(var pass=0;pass<3;pass++){
+    if(!(cfg.moves||[]).length)break;
+    var k=calc(),changed=0;
+    cfg.cats.forEach(function(c){
+      var inn=0,out=0;
+      cfg.moves.forEach(function(m){if(m.tid===c.id)inn+=num(m.amount);if(m.ft==="cat"&&m.fid===c.id)out+=num(m.amount)});
+      var need=Math.max(0,(k.by[c.id]||0)-(num(c.budget)-out)), excess=inn-need;
+      if(excess<=0.005)return;
+      cfg.moves.filter(function(m){return m.tid===c.id}).sort(function(a,b){return num(b.ts)-num(a.ts)}).forEach(function(m){
+        if(excess<=0.005)return;
+        var a=num(m.amount);
+        if(a<=excess+0.005){excess-=a;changed+=a;cfg.moves=cfg.moves.filter(function(x){return x.id!==m.id})}
+        else{m.amount=Math.round((a-excess)*100)/100;changed+=excess;excess=0}
+      });
+    });
+    if(!changed)break;
+    total+=changed;
+  }
+  if(total>0)saveCfg();
+  return total;
+}
+function delExpense(id){
+  expenses=expenses.filter(function(e){return e.id!==id});saveLocalExp();
+  var t=trimMoves();render();
+  if(t>0.5)toast("رجعات الفلوس لمكانها ("+Math.round(t)+" درهم)");
+}
 function startLocal(){
   mode="local";
   try{base=mergeCfg(JSON.parse(localStorage.getItem("dar-cfg")||"null"))}catch(e){}
